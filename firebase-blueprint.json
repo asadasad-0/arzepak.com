@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "DealerProfile": {
+      "title": "DealerProfile",
+      "description": "Registered real estate dealer or agency profile stored strictly under the owner's UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agencyName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 24 },
+        "landline": { "type": "string", "maxLength": 24 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "specialization": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["ACTIVE · DEALER", "PENDING · BASIC"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "agencyName",
+        "fullName",
+        "email",
+        "phone",
+        "city",
+        "specialization",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DealerPublicKey": {
+      "title": "DealerPublicKey",
+      "description": "Public ECDH P-256 key published by a verified dealer for end-to-end encrypted buyer inquiries.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "publicKey": { "type": "object" },
+        "fingerprint": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "publicKey", "fingerprint", "updatedAt"]
+    },
+    "DealerListing": {
+      "title": "DealerListing",
+      "description": "Property listing published by a verified dealer for public browsing on ArzePak.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "agencyName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "purpose": { "type": "string", "enum": ["sale", "rent"] },
+        "city": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "locality": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "fullAddress": { "type": "string", "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": ["Houses", "Apartments", "Plots", "Commercial", "Farmhouse", "Rooms"]
+        },
+        "subType": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 4, "maxLength": 100 },
+        "price": { "type": "number" },
+        "priceLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "installmentAvailable": { "type": "boolean" },
+        "beds": { "type": "integer" },
+        "baths": { "type": "integer" },
+        "furnishing": { "type": "string", "enum": ["Unfurnished", "Semi-Furnished", "Furnished"] },
+        "amenities": { "type": "array" },
+        "youtubeLinks": { "type": "array" },
+        "images": { "type": "array" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "agencyName",
+        "purpose",
+        "city",
+        "locality",
+        "category",
+        "title",
+        "price",
+        "priceLabel",
+        "area",
+        "beds",
+        "baths",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DealerLead": {
+      "title": "DealerLead",
+      "description": "Buyer inquiry sent to a dealer regarding a specific listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "listingTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dealerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "buyerContact": { "type": "string", "minLength": 6, "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["unread", "read"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listingId",
+        "listingTitle",
+        "dealerId",
+        "buyerName",
+        "buyerContact",
+        "message",
+        "status",
+        "createdAt"
+      ]
+    },
+    "EncryptedConversation": {
+      "title": "EncryptedConversation",
+      "description": "End-to-end encrypted inquiry conversation thread between a buyer and a dealer for a specific property listing.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "listingTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "listingCity": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "listingPriceLabel": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "dealerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dealerAgencyName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "buyerName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "buyerPublicKey": { "type": "object" },
+        "dealerPublicKey": { "type": "object" },
+        "lastMessageCiphertext": { "type": "string", "maxLength": 4000 },
+        "lastMessageIv": { "type": "string", "maxLength": 64 },
+        "lastMessageSenderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "unreadByDealer": { "type": "integer" },
+        "unreadByBuyer": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "listingId",
+        "listingTitle",
+        "listingCity",
+        "listingPriceLabel",
+        "dealerId",
+        "dealerAgencyName",
+        "buyerId",
+        "buyerName",
+        "buyerPublicKey",
+        "dealerPublicKey",
+        "lastMessageCiphertext",
+        "lastMessageIv",
+        "lastMessageSenderId",
+        "unreadByDealer",
+        "unreadByBuyer",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "Individual AES-256-GCM encrypted message inside an EncryptedConversation subcollection.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderRole": { "type": "string", "enum": ["buyer", "dealer"] },
+        "algorithm": { "type": "string", "enum": ["ECDH-P256-AES-GCM"] },
+        "ciphertext": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "iv": { "type": "string", "minLength": 8, "maxLength": 64 },
+        "senderPublicKey": { "type": "object" },
+        "recipientPublicKey": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "conversationId",
+        "senderId",
+        "senderRole",
+        "algorithm",
+        "ciphertext",
+        "iv",
+        "senderPublicKey",
+        "recipientPublicKey",
+        "createdAt"
+      ]
+    },
+    "SavedProperty": {
+      "title": "SavedProperty",
+      "description": "Property bookmarked by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "savedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "propertyId", "savedAt"]
+    },
+    "AlertSubscription": {
+      "title": "AlertSubscription",
+      "description": "Property alert subscription submitted by a user.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "city", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/dealers/{dealerId}": {
+      "schema": { "$ref": "#/entities/DealerProfile" },
+      "description": "Private dealer account profiles; readable and writable only by the authenticated owner."
+    },
+    "/dealerPublicKeys/{dealerId}": {
+      "schema": { "$ref": "#/entities/DealerPublicKey" },
+      "description": "Public ECDH P-256 keys for dealers so buyers can initiate end-to-end encrypted property inquiries."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/DealerListing" },
+      "description": "Publicly readable real estate listings; writable only by the verified dealer who owns the listing."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/DealerLead" },
+      "description": "Quick guest inquiries routed to the listing owner; readable/updatable only by the owning dealer."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/EncryptedConversation" },
+      "description": "End-to-end encrypted property inquiry conversations accessible strictly to the participating buyer and dealer."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EncryptedMessage" },
+      "description": "AES-256-GCM encrypted message payloads accessible strictly to members of the parent conversation."
+    },
+    "/users/{userId}/saved/{propertyId}": {
+      "schema": { "$ref": "#/entities/SavedProperty" },
+      "description": "User-saved property bookmarks; readable and writable only by the authenticated owner."
+    },
+    "/alertSubscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/AlertSubscription" },
+      "description": "Property alert subscriptions; write-only creation with strict schema validation."
+    }
+  }
+}

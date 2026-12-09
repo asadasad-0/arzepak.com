@@ -1,0 +1,393 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidEcPublicKey(obj) {
+      return obj is map
+        && obj.keys().hasAll(['kty', 'crv', 'x', 'y'])
+        && obj.keys().hasOnly(['kty', 'crv', 'x', 'y'])
+        && obj.kty is string && obj.kty == 'EC'
+        && obj.crv is string && obj.crv == 'P-256'
+        && obj.x is string && obj.x.size() >= 20 && obj.x.size() <= 128
+        && obj.y is string && obj.y.size() >= 20 && obj.y.size() <= 128;
+    }
+
+    function isValidDealerProfile(data, dealerId) {
+      return data.keys().hasAll([
+        'uid', 'agencyName', 'fullName', 'email', 'phone', 'city', 'specialization', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'agencyName', 'fullName', 'email', 'phone', 'landline', 'city', 'specialization', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.uid is string && data.uid == request.auth.uid && data.uid == dealerId
+      && data.agencyName is string && data.agencyName.size() >= 2 && data.agencyName.size() <= 100
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+      && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+      && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24
+      && (!('landline' in data) || (data.landline is string && data.landline.size() <= 24))
+      && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
+      && data.specialization is string && data.specialization.size() >= 2 && data.specialization.size() <= 60
+      && (!('status' in data) || (data.status in ['ACTIVE · DEALER', 'PENDING · BASIC']))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidDealerPublicKey(data, dealerId) {
+      return data.keys().hasAll(['uid', 'publicKey', 'fingerprint', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'publicKey', 'fingerprint', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && data.uid == dealerId
+        && isValidEcPublicKey(data.publicKey)
+        && data.fingerprint is string && data.fingerprint.size() >= 8 && data.fingerprint.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStringList(listVal, maxItems) {
+      return listVal is list
+        && listVal.size() <= maxItems
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+        'ownerId', 'agencyName', 'purpose', 'city', 'locality', 'category',
+        'title', 'price', 'priceLabel', 'area', 'beds', 'baths', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'agencyName', 'purpose', 'city', 'locality', 'fullAddress',
+        'category', 'subType', 'title', 'price', 'priceLabel', 'area',
+        'installmentAvailable', 'beds', 'baths', 'furnishing',
+        'amenities', 'youtubeLinks', 'images', 'description', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == request.auth.uid
+      && data.agencyName is string && data.agencyName.size() >= 2 && data.agencyName.size() <= 100
+      && data.purpose in ['sale', 'rent']
+      && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
+      && data.locality is string && data.locality.size() >= 2 && data.locality.size() <= 120
+      && (!('fullAddress' in data) || (data.fullAddress is string && data.fullAddress.size() <= 200))
+      && data.category in ['Houses', 'Apartments', 'Plots', 'Commercial', 'Farmhouse', 'Rooms']
+      && (!('subType' in data) || (data.subType is string && data.subType.size() <= 40))
+      && data.title is string && data.title.size() >= 4 && data.title.size() <= 140
+      && data.price is number && data.price > 0 && data.price <= 100000000000
+      && data.priceLabel is string && data.priceLabel.size() >= 2 && data.priceLabel.size() <= 40
+      && data.area is string && data.area.size() >= 2 && data.area.size() <= 40
+      && (!('installmentAvailable' in data) || (data.installmentAvailable is bool))
+      && data.beds is int && data.beds >= 0 && data.beds <= 50
+      && data.baths is int && data.baths >= 0 && data.baths <= 50
+      && (!('furnishing' in data) || (data.furnishing in ['Unfurnished', 'Semi-Furnished', 'Furnished']))
+      && (!('amenities' in data) || isValidStringList(data.amenities, 20))
+      && (!('youtubeLinks' in data) || isValidStringList(data.youtubeLinks, 5))
+      && (!('images' in data) || isValidStringList(data.images, 4))
+      && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidLead(data) {
+      return data.keys().hasAll([
+        'listingId', 'listingTitle', 'dealerId', 'buyerName', 'buyerContact', 'message', 'status', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'listingId', 'listingTitle', 'dealerId', 'buyerName', 'buyerContact', 'message', 'status', 'createdAt'
+      ])
+      && isValidId(data.listingId)
+      && data.listingTitle is string && data.listingTitle.size() >= 2 && data.listingTitle.size() <= 140
+      && isValidId(data.dealerId)
+      && data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80
+      && data.buyerContact is string && data.buyerContact.size() >= 6 && data.buyerContact.size() <= 120
+      && data.message is string && data.message.size() <= 1000
+      && data.status in ['unread', 'read']
+      && data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+        'listingId', 'listingTitle', 'listingCity', 'listingPriceLabel',
+        'dealerId', 'dealerAgencyName', 'buyerId', 'buyerName',
+        'buyerPublicKey', 'dealerPublicKey',
+        'lastMessageCiphertext', 'lastMessageIv', 'lastMessageSenderId',
+        'unreadByDealer', 'unreadByBuyer', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'listingId', 'listingTitle', 'listingCity', 'listingPriceLabel',
+        'dealerId', 'dealerAgencyName', 'buyerId', 'buyerName',
+        'buyerPublicKey', 'dealerPublicKey',
+        'lastMessageCiphertext', 'lastMessageIv', 'lastMessageSenderId',
+        'unreadByDealer', 'unreadByBuyer', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.listingId)
+      && data.listingTitle is string && data.listingTitle.size() >= 2 && data.listingTitle.size() <= 140
+      && data.listingCity is string && data.listingCity.size() >= 2 && data.listingCity.size() <= 40
+      && data.listingPriceLabel is string && data.listingPriceLabel.size() >= 2 && data.listingPriceLabel.size() <= 40
+      && isValidId(data.dealerId)
+      && data.dealerAgencyName is string && data.dealerAgencyName.size() >= 2 && data.dealerAgencyName.size() <= 100
+      && isValidId(data.buyerId)
+      && data.buyerName is string && data.buyerName.size() >= 2 && data.buyerName.size() <= 80
+      && isValidEcPublicKey(data.buyerPublicKey)
+      && isValidEcPublicKey(data.dealerPublicKey)
+      && data.lastMessageCiphertext is string && data.lastMessageCiphertext.size() <= 4000
+      && data.lastMessageIv is string && data.lastMessageIv.size() <= 64
+      && isValidId(data.lastMessageSenderId)
+      && data.unreadByDealer is int && data.unreadByDealer >= 0 && data.unreadByDealer <= 1000
+      && data.unreadByBuyer is int && data.unreadByBuyer >= 0 && data.unreadByBuyer <= 1000
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidEncryptedMessage(data, conversationId) {
+      return data.keys().hasAll([
+        'conversationId', 'senderId', 'senderRole', 'algorithm',
+        'ciphertext', 'iv', 'senderPublicKey', 'recipientPublicKey', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'conversationId', 'senderId', 'senderRole', 'algorithm',
+        'ciphertext', 'iv', 'senderPublicKey', 'recipientPublicKey', 'createdAt'
+      ])
+      && isValidId(data.conversationId) && data.conversationId == conversationId
+      && isValidId(data.senderId) && data.senderId == request.auth.uid
+      && data.senderRole in ['buyer', 'dealer']
+      && data.algorithm in ['ECDH-P256-AES-GCM']
+      && data.ciphertext is string && data.ciphertext.size() >= 1 && data.ciphertext.size() <= 8000
+      && data.iv is string && data.iv.size() >= 8 && data.iv.size() <= 64
+      && isValidEcPublicKey(data.senderPublicKey)
+      && isValidEcPublicKey(data.recipientPublicKey)
+      && data.createdAt is timestamp;
+    }
+
+    function isConversationMember(conversationId) {
+      return exists(/databases/$(database)/documents/conversations/$(conversationId))
+        && (
+          get(/databases/$(database)/documents/conversations/$(conversationId)).data.buyerId == request.auth.uid
+          || get(/databases/$(database)/documents/conversations/$(conversationId)).data.dealerId == request.auth.uid
+        );
+    }
+
+    function isValidSavedProperty(data, userId, propertyId) {
+      return data.keys().hasAll(['userId', 'propertyId', 'savedAt'])
+        && data.keys().hasOnly(['userId', 'propertyId', 'savedAt'])
+        && data.userId is string && data.userId == request.auth.uid && data.userId == userId
+        && data.propertyId is string && data.propertyId == propertyId && data.propertyId.size() <= 128
+        && data.savedAt is timestamp;
+    }
+
+    function isValidAlertSubscription(data) {
+      return data.keys().hasAll(['name', 'email', 'city', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'city', 'createdAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    match /dealers/{dealerId} {
+      allow get: if isValidId(dealerId) && isOwner(dealerId);
+      allow list: if false;
+      allow create: if isValidId(dealerId)
+        && isVerifiedUser()
+        && isOwner(dealerId)
+        && isValidDealerProfile(incoming(), dealerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(dealerId)
+        && isVerifiedUser()
+        && isOwner(dealerId)
+        && isValidDealerProfile(incoming(), dealerId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'agencyName', 'fullName', 'phone', 'landline', 'city', 'specialization', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /dealerPublicKeys/{dealerId} {
+      allow get: if isValidId(dealerId);
+      allow list: if false;
+      allow create: if isValidId(dealerId)
+        && isVerifiedUser()
+        && isOwner(dealerId)
+        && isValidDealerPublicKey(incoming(), dealerId)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/dealers/$(dealerId));
+      allow update: if isValidId(dealerId)
+        && isVerifiedUser()
+        && isOwner(dealerId)
+        && isValidDealerPublicKey(incoming(), dealerId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'publicKey', 'fingerprint', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId);
+      allow list: if true;
+      allow create: if isValidId(listingId)
+        && isVerifiedUser()
+        && isValidListing(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/dealers/$(request.auth.uid));
+      allow update: if isValidId(listingId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid
+        && isValidListing(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'agencyName', 'purpose', 'city', 'locality', 'fullAddress', 'category', 'subType',
+          'title', 'price', 'priceLabel', 'area', 'installmentAvailable', 'beds', 'baths',
+          'furnishing', 'amenities', 'youtubeLinks', 'images', 'description', 'updatedAt'
+        ]);
+      allow delete: if isValidId(listingId)
+        && isVerifiedUser()
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && resource != null && isOwner(existing().dealerId);
+      allow list: if isSignedIn() && resource.data.dealerId == request.auth.uid;
+      allow create: if isValidId(leadId)
+        && isValidLead(incoming())
+        && incoming().status == 'unread'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingId))
+        && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.ownerId == incoming().dealerId;
+      allow update: if isValidId(leadId)
+        && isVerifiedUser()
+        && isOwner(existing().dealerId)
+        && isValidLead(incoming())
+        && incoming().dealerId == existing().dealerId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isValidId(leadId) && isVerifiedUser() && isOwner(existing().dealerId);
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId)
+        && isSignedIn()
+        && (
+          (resource == null
+            && isValidId(request.auth.uid)
+            && conversationId.matches('^.+_' + request.auth.uid + '$'))
+          || (resource != null
+            && (existing().dealerId == request.auth.uid || existing().buyerId == request.auth.uid))
+        );
+      allow list: if isSignedIn()
+        && (resource.data.dealerId == request.auth.uid || resource.data.buyerId == request.auth.uid);
+      allow create: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingId))
+        && get(/databases/$(database)/documents/listings/$(incoming().listingId)).data.ownerId == incoming().dealerId;
+      allow update: if isValidId(conversationId)
+        && isVerifiedUser()
+        && isValidConversation(incoming())
+        && incoming().buyerId == existing().buyerId
+        && incoming().dealerId == existing().dealerId
+        && incoming().listingId == existing().listingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            (existing().buyerId == request.auth.uid || existing().dealerId == request.auth.uid)
+            && incoming().lastMessageSenderId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageCiphertext', 'lastMessageIv', 'lastMessageSenderId',
+              'unreadByDealer', 'unreadByBuyer', 'buyerPublicKey', 'dealerPublicKey', 'updatedAt'
+            ])
+          )
+          || (
+            existing().buyerId == request.auth.uid
+            && incoming().unreadByBuyer == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['unreadByBuyer', 'updatedAt'])
+          )
+          || (
+            existing().dealerId == request.auth.uid
+            && incoming().unreadByDealer == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['unreadByDealer', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isSignedIn()
+          && isConversationMember(conversationId);
+        allow list: if isValidId(conversationId)
+          && isSignedIn()
+          && isConversationMember(conversationId);
+        allow create: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isVerifiedUser()
+          && isValidEncryptedMessage(incoming(), conversationId)
+          && isConversationMember(conversationId)
+          && incoming().createdAt == request.time
+          && (
+            (incoming().senderRole == 'buyer'
+              && get(/databases/$(database)/documents/conversations/$(conversationId)).data.buyerId == request.auth.uid)
+            || (incoming().senderRole == 'dealer'
+              && get(/databases/$(database)/documents/conversations/$(conversationId)).data.dealerId == request.auth.uid)
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    match /users/{userId}/saved/{propertyId} {
+      allow get: if isValidId(userId) && isValidId(propertyId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(propertyId)
+        && isVerifiedUser()
+        && isOwner(userId)
+        && isValidSavedProperty(incoming(), userId, propertyId)
+        && incoming().savedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(propertyId) && isOwner(userId);
+    }
+
+    match /alertSubscriptions/{subscriptionId} {
+      allow get, list, update, delete: if false;
+      allow create: if isValidId(subscriptionId)
+        && isValidAlertSubscription(incoming())
+        && incoming().createdAt == request.time;
+    }
+  }
+}
